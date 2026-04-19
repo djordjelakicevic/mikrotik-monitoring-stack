@@ -1,0 +1,16 @@
+# Secrets
+.env
+*.secret
+
+# Data volumes (if bind-mounted)
+data/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# OS
+.DS_Store
+Thumbs.db

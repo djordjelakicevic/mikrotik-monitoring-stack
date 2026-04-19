@@ -1,0 +1,159 @@
+# MikroTik Alert Rules
+#
+# Covers both MKTXP and Telegraf SNMP metrics.
+# Adjust thresholds and metric names to match your exporter config.
+
+groups:
+  - name: mikrotik-availability
+    rules:
+
+      - alert: MikroTikExporterDown
+        expr: up{job="mktxp"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: networking
+        annotations:
+          summary: "MikroTik Exporter unreachable: {{ $labels.instance }}"
+          resolved_summary: "MikroTik Exporter is up again."
+
+      - alert: MikroTikDeviceMissing
+        expr: absent_over_time(mktxp_system_uptime[10m])
+        for: 0s
+        labels:
+          severity: critical
+          service: networking
+        annotations:
+          summary: "MikroTik device disappeared from monitoring: {{ $labels.instance }}"
+          description: |
+            No mktxp metrics received for 10 minutes.
+            Device may have been removed or exporter crashed.
+
+  - name: mikrotik-health
+    rules:
+
+      - alert: MikroTikHighCpuUsage
+        expr: mktxp_resource_cpu_load > 80
+        for: 5m
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "MikroTik CPU > 80% on {{ $labels.instance }}"
+          description: |
+            CPU load: {{ $value }}%.
+
+      - alert: MikroTikHighMemoryUsage
+        expr: |
+          (mktxp_resource_total_memory - mktxp_resource_free_memory)
+          / mktxp_resource_total_memory > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "MikroTik memory > 85% on {{ $labels.instance }}"
+          description: |
+            Memory usage: {{ $value | humanizePercentage }}.
+
+      - alert: MikroTikHighTemperature
+        expr: mktxp_health_temperature > 70
+        for: 5m
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "MikroTik temperature > 70°C on {{ $labels.instance }}"
+          description: |
+            Current temperature: {{ $value }}°C.
+            Check fan operation and ambient temperature.
+
+      - alert: MikroTikVoltageAnomaly
+        expr: mktxp_health_voltage < 11 or mktxp_health_voltage > 57
+        for: 5m
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "MikroTik voltage anomaly on {{ $labels.instance }}"
+          description: |
+            Current voltage: {{ $value }}V.
+            Check power supply and PoE input.
+
+  - name: mikrotik-interfaces
+    rules:
+
+      - alert: MikroTikInterfaceDown
+        expr: mktxp_interface_status{running="false"} == 1
+        for: 2m
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "Interface {{ $labels.name }} down on {{ $labels.instance }}"
+          description: |
+            Interface has been down for 2+ minutes.
+            Check cable, SFP module, and remote end.
+
+      - alert: MikroTikHighInterfaceErrors
+        expr: rate(mktxp_interface_rx_error[5m]) > 10
+        for: 5m
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "High RX errors on {{ $labels.name }} ({{ $labels.instance }})"
+          description: |
+            Error rate: {{ $value | humanize }}/s.
+            Check cable quality, SFP module, or duplex mismatch.
+
+  - name: mikrotik-system
+    rules:
+
+      - alert: MikroTikRebootDetected
+        expr: mktxp_system_uptime < 20
+        for: 0s
+        labels:
+          severity: critical
+          service: networking
+        annotations:
+          summary: "MikroTik reboot detected on {{ $labels.instance }}"
+          description: |
+            Device uptime reset.
+            Check logs for crash, power outage, or manual reboot.
+
+  - name: mikrotik-snmp
+    rules:
+
+      # Telegraf SNMP-based alerts (different metric names)
+
+      - alert: MikroTikSNMPTargetDown
+        expr: up{job="telegraf"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          service: networking
+        annotations:
+          summary: "Telegraf SNMP collector unreachable"
+          description: |
+            Telegraf is not exposing metrics. Check container status
+            and SNMP connectivity to target devices.
+
+      - alert: HighInterfaceErrors
+        expr: rate(snmp_interfaces_errors_in[5m]) + rate(snmp_interfaces_errors_out[5m]) > 10
+        for: 10s
+        labels:
+          severity: warning
+          service: networking
+        annotations:
+          summary: "Increased number of errors on {{ $labels.instance }} - {{ $labels.if_name }}"
+          resolved_summary: "Number of interface error has stabilized on {{ $labels.instance }} - {{ $labels.if_name }}"
+
+      - alert: HighInterfaceDiscards
+        expr: rate(snmp_interfaces_discards_in[5m]) + rate(snmp_interfaces_discards_out[5m]) > 10
+        for: 10s
+        labels:
+          severity: warning
+        annotations:
+          summary: "Number of dropped packets is increased on {{ $labels.instance }} {{ $labels.if_name }}"
+          resolved_summary: "Number of dropped packets has stabilized on {{ $labels.instance }} - {{ $labels.if_name }}"
